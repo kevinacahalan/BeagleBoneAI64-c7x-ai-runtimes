@@ -33,6 +33,6 @@ From the repository root:
 
 ## Clean C7x Remoteproc Shutdown
 
-A C71x has no local reset, so Linux powers the module off via the device manager, which refuses unless the core is idle (`can't stop rproc: -19`). Both TI's 6.18 kernel and `c7x-ai stop`/`load` send `RP_MBOX_SHUTDOWN` (`0xFFFFFF14`) on Mailbox cluster 4 FIFO 1; `include/ai64_dsp_mbox.h` replies with `RP_MBOX_SHUTDOWN_ACK` (`0xFFFFFF15`) on FIFO 0, disables interrupts, and parks the C7x in `IDLE`.
+A C71x has no local reset, so Linux powers the module off via the device manager, which refuses unless the core is idle (`can't stop rproc: -19`). Kernels with TI's shutdown handshake (`notify_shutdown_rproc`) send `RP_MBOX_SHUTDOWN` (`0xFFFFFF14`) themselves; on upstream-based 7.3 kernels (both BeagleBoard Debian 7.3 and TI `7.3.5-ti`), `c7x-ai stop`/`load` sends `RP_MBOX_SHUTDOWN` on Mailbox cluster 4 FIFO 1 before calling `remoteproc stop`. `include/ai64_dsp_mbox.h` replies with `RP_MBOX_SHUTDOWN_ACK` (`0xFFFFFF15`) on FIFO 0, disables interrupts, and parks the C7x in `IDLE`.
 
 See [`../../docs/MEMORY.md`](../../docs/MEMORY.md), [`../../docs/NOTES.md`](../../docs/NOTES.md), and [`../../docs/RESULTS.md`](../../docs/RESULTS.md).
