@@ -34,6 +34,27 @@ int c7x_send_shutdown(void)
 	return -1;
 }
 
+static int kernel_sends_shutdown(void)
+{
+	FILE *f;
+	char line[256];
+	int found = 0;
+
+	f = fopen("/proc/kallsyms", "r");
+	if (!f) {
+		/* Conservative fallback: try remoteproc stop first, then mailbox shutdown. */
+		return 1;
+	}
+	while (fgets(line, sizeof(line), f)) {
+		if (strstr(line, "notify_shutdown_rproc") != NULL) {
+			found = 1;
+			break;
+		}
+	}
+	fclose(f);
+	return found;
+}
+
 int c7x_stop(void)
 {
 	char state[32];
@@ -42,10 +63,22 @@ int c7x_stop(void)
 		return 0;
 	}
 	/*
-	 * Try remoteproc stop directly first (TI 6.18 sends RP_MBOX_SHUTDOWN itself);
-	 * if that fails (e.g. BeagleBoard 6.18 kernel), send the mailbox shutdown
-	 * directly and retry.
+	 * Kernels with TI's out-of-tree shutdown handshake (notify_shutdown_rproc
+	 * in ti_k3_common) send RP_MBOX_SHUTDOWN themselves; sending it beforehand
+	 * would park the core before the kernel's own handshake and time out.
+	 * Upstream-based 7.3 kernels (both BeagleBoard arm64-k3 and TI 7.3.5) do
+	 * not send it, so send RP_MBOX_SHUTDOWN first to avoid a benign -ENODEV
+	 * module-reset warning in dmesg.
 	 */
+	if (!kernel_sends_shutdown()) {
+		(void)c7x_send_shutdown();
+		if (rproc_write(C7X_RPROC_NAME, "state", "stop") != 0) {
+			fprintf(stderr, "failed to stop %s (is running firmware handling RP_MBOX_SHUTDOWN?)\n",
+				C7X_RPROC_NAME);
+			return -1;
+		}
+		return 0;
+	}
 	if (rproc_write(C7X_RPROC_NAME, "state", "stop") == 0) {
 		return 0;
 	}

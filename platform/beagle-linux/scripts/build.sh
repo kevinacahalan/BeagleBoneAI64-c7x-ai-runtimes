@@ -39,11 +39,23 @@ engine_build() {
 }
 
 engine_run() {
+	local extra=() dir common
+	# When $ROOT or a nested checkout is a git worktree, its .git file points
+	# to the main repo's .git dir; mount those common dirs at the same paths
+	# so git works inside the container.
+	for dir in "$ROOT" "${LLAMA_DIR:-$ROOT/models/llama.cpp}"; do
+		if [[ -f $dir/.git ]]; then
+			common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+			if [[ -n $common && -d $common ]]; then
+				extra+=(-v "$common:$common:ro")
+			fi
+		fi
+	done
 	if [[ $AI64_CONTAINER_ENGINE == podman ]]; then
 		podman run --rm --security-opt label=disable \
-			--userns=keep-id --user "$(id -u):$(id -g)" -e HOME=/tmp "$@"
+			--userns=keep-id --user "$(id -u):$(id -g)" -e HOME=/tmp "${extra[@]}" "$@"
 	else
-		docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp "$@"
+		docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp "${extra[@]}" "$@"
 	fi
 }
 

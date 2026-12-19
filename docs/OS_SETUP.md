@@ -1,9 +1,9 @@
-# Board OS Setup: BeagleBoard Debian 6.18 vs. Yocto Poky 6.18
+# Board OS Setup: BeagleBoard Debian 7.3 vs. Yocto Poky 7.3
 
-This repository inherits **two distinct ways to boot Linux 6.18 on the BeagleBone AI-64** from [`BeagleBoneAI64-linux-zephyr-pru-c7x-c66x-demo`](https://github.com/kevinacahalan/BeagleBoneAI64-linux-zephyr-pru-c7x-c66x-demo):
+This repository inherits **two distinct ways to boot Linux 7.3 on the BeagleBone AI-64** from [`BeagleBoneAI64-linux-zephyr-pru-c7x-c66x-demo`](https://github.com/kevinacahalan/BeagleBoneAI64-linux-zephyr-pru-c7x-c66x-demo):
 
-1. **Option A — Standard BeagleBoard Debian 6.18 (`bbai64-debian-13.7-iot-v6.18-k3`)**: flash the official BeagleBoard.org Debian image, cross-compile the C7x runtimes on your PC in containers (`build.sh`), and deploy them with `install-beagle.sh`.
-2. **Option B — Custom Yocto Poky 6.18 (`platform/yocto/`, `meta-ai64`)**: build a minimal, self-contained Poky Linux image with `kas-container` that bakes the C7x firmware, CLI, ONNX EP, verification models, and DDR arena overlay directly into a flashable `.wic.xz` SD image.
+1. **Option A — Standard BeagleBoard Debian 7.3 (`bbai64-debian-13.8-iot-v7.3-k3`)**: flash the official BeagleBoard.org Debian image, cross-compile the C7x runtimes on your PC in containers (`build.sh`), and deploy them with `install-beagle.sh`.
+2. **Option B — Custom Yocto Poky 7.3 (`platform/yocto/`, `meta-ai64`)**: build a minimal, self-contained Poky Linux image with `kas-container` that bakes the C7x firmware, CLI, ONNX EP, verification models, and DDR arena overlay directly into a flashable `.wic.xz` SD image.
 
 Both paths run the **exact same bare-metal C7x firmware (`c7x-ai.elf`), DDR arena overlay (`0xac000000` + `0x880000000`), and runtime performance** on live silicon.
 
@@ -11,26 +11,26 @@ Both paths run the **exact same bare-metal C7x firmware (`c7x-ai.elf`), DDR aren
 
 ## Side-by-Side Comparison
 
-| | Option A: BeagleBoard Debian 6.18 *(Recommended for most users)* | Option B: Yocto Poky 6.18 (`meta-ai64`) |
+| | Option A: BeagleBoard Debian 7.3 *(Recommended for most users)* | Option B: Yocto Poky 7.3 (`meta-ai64`) |
 | --- | --- | --- |
-| **Best for** | Fast setup, interactive development, `apt` packages, Python tools, compiling `llama.cpp` on-board | Minimal reproducible embedded image, fast clean reflashing (~71 MiB `.wic.xz`), CI/appliance deployments |
-| **Kernel & U-Boot** | BeagleBoard.org `6.18.x-arm64-k3` (e.g. `6.18.55-arm64-k3-r59`) | TI `linux-ti-staging` (`6.18.51-ti`) + TI U-Boot `2026.01` (`TI_PREFERRED_BSP = "ti-6_18"`) |
-| **Out-of-tree kernel modules needed?** | **None.** Unlike the 19-core parent demo (which patches `pru_rproc`/`ti_k3_r5_remoteproc`), this repo only drives the C7x DSP and needs zero kernel modules. | **None** for C7x (`linux-ti-staging` already sends `RP_MBOX_SHUTDOWN` on C7x stop). |
+| **Best for** | Fast setup, interactive development, `apt` packages, Python tools, compiling `llama.cpp` on-board | Minimal reproducible embedded image, fast clean reflashing (~69 MiB `.wic.xz`), CI/appliance deployments |
+| **Kernel & U-Boot** | BeagleBoard.org `7.3.x-arm64-k3` (`7.3.5-arm64-k3-r13`, `PREEMPT_RT`) | TI `linux-ti-staging` (`7.3.5-ti`) + TI U-Boot `2027.01` (`TI_PREFERRED_BSP = "ti-7_3"`) |
+| **Kernel patches / out-of-tree modules needed?** | **None.** Unlike the 19-core parent demo (which patches `pru_rproc`/`ti_k3_r5_remoteproc`), this repo only drives the C7x DSP and needs zero kernel modules. | **None.** Uses stock TI `linux-ti-staging` 7.3 with zero kernel patches (`c7x-ai` sends `RP_MBOX_SHUTDOWN` directly over the mailbox before `remoteproc stop`). |
 | **How runtimes get installed** | Built in Podman/Docker via `./platform/beagle-linux/scripts/build.sh` and installed via `sudo ./c7x-ai-beagle/install-beagle.sh` + reboot | Baked directly into `ai64-demo-image` by BitBake (no `build.sh`, no `install-beagle.sh`, no post-install reboot needed) |
 | **Pre-installed runtime paths** | `install-beagle.sh` installs **Path 1** (`c7x-ai`), **Path 2** (`libggml-c7x.so`, when `models/llama.cpp` is present), and **Path 3** (`libort-c7x-ep.so`, `test_ort_c7x_ep`, 4 `.onnx` models) | Image bakes **Path 1** (`c7x-ai`), shared `c7x-ai.elf` + DTBO, and **Path 3** (`libort-c7x-ep.so`, `test_ort_c7x_ep`, `test_libc7x`, 4 `.onnx` models) + `libstdc++`; copy cross-compiled `llama.cpp` + `libggml-c7x.so` for **Path 2** |
 | **Device-tree overlay** | Enabled automatically in `/boot/firmware/extlinux/extlinux.conf` by `install-beagle.sh` (requires 1 reboot) | Baked into `/boot/firmware/extlinux/extlinux.conf` and `/boot/firmware/overlays/` at image build time |
 | **Package manager / on-board compilers** | Full Debian 13 (`apt`, `python3`, optional `cmake`/`g++` on-board) | Minimal `core-image-minimal` + `systemd` + `dropbear` (no `apt`, no on-board compiler; cross-compile on PC) |
 | **Login & `/dev/mem` permissions** | Non-root user (`sysconf.txt`); `/dev/mem` is `0640 root:kmem`, so run `c7x-ai`, `llama.cpp`, and `test_ort_c7x_ep` with **`sudo`** | Passwordless **`root`** development login (runs directly without `sudo`; keep on a trusted bench network) |
 | **First-time PC build cost** | ~5–10 min, ~6 GB disk (Podman/Docker images) | ~3 hours, ~150 GB disk first build (minutes on rebuilds or with shared `DL_DIR`/`SSTATE_DIR`) |
-| **SD image size** | ~1.0 GB `.img.xz` (10 GB uncompressed; auto-resizes over 3 boots) | ~70 MiB `.wic.xz` (boots straight to prompt in one cycle) |
+| **SD image size** | ~1.2 GB `.img.xz` (10 GB uncompressed; auto-resizes over 3 boots) | ~69 MiB `.wic.xz` (boots straight to prompt in one cycle) |
 
 ---
 
-## Option A: BeagleBoard Debian 6.18 Setup
+## Option A: BeagleBoard Debian 7.3 Setup
 
-### 1. Flash the Official BeagleBoard Debian 6.18 Image
+### 1. Flash the Official BeagleBoard Debian 7.3 Image
 
-Download [BeagleBone AI-64 Debian 13.7 IoT, v6.18 k3](https://www.beagleboard.org/distros/bbai64-debian-13-7-2026-10-09-iot-v6-18-x-k3) (`bbai64-debian-13.7-iot-v6.18-k3-arm64-2026-10-09-10gb.img.xz`).
+Download [BeagleBone AI-64 Debian 13.8 IoT, v7.3 k3](https://www.beagleboard.org/distros/bbai64-debian-13-8-2026-11-24-iot-v7-3-x-k3) (`bbai64-debian-13.8-iot-v7.3-k3-arm64-2026-11-24-10gb.img.xz`).
 
 Use **BeagleBoard Imager** to write the microSD card and configure your username, password, hostname, and SSH public key — or flash manually with `dd` and `sysconf.txt`:
 
@@ -39,7 +39,7 @@ Use **BeagleBoard Imager** to write the microSD card and configure your username
 
 1. Verify your card device with `lsblk`, then write the image:
    ```bash
-   xz -dc bbai64-debian-13.7-iot-v6.18-k3-arm64-2026-10-09-10gb.img.xz \
+   xz -dc bbai64-debian-13.8-iot-v7.3-k3-arm64-2026-11-24-10gb.img.xz \
      | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
    ```
 2. Mount partition 1 (`BOOT`, vfat) and append your first-boot settings to `sysconf.txt`:
@@ -57,7 +57,7 @@ Insert the microSD card and power on (hold the `BOOT` button if your board boots
 
 ```bash
 ssh debian@bbai64.local 'uname -r'
-# Example: 6.18.55-arm64-k3-r59
+# Example: 7.3.5-arm64-k3-r13
 ```
 
 ### 2. Build the Unified Bundle on Your PC
@@ -87,7 +87,7 @@ ssh -t USER@BOARD 'sudo ./c7x-ai-beagle/install-beagle.sh && sudo reboot'
 - Validates `k3-j721e-beagleboneai64-c7x-ai.dtbo` against `/boot/firmware/ti/k3-j721e-beagleboneai64.dtb` when both `fdtoverlay` and the base DTB are present.
 - Backs up `/boot/firmware/extlinux/extlinux.conf` to `extlinux.conf.c7x-ai-bak` (once) and appends `/overlays/k3-j721e-beagleboneai64-c7x-ai.dtbo` to the default boot label's `fdtoverlays` line (or the first label if no `default` line is set).
 
-### 4. Verify & Run on Debian 6.18
+### 4. Verify & Run on Debian 7.3
 
 After the board reboots (~30 seconds), confirm the DDR tensor arenas are reserved and test the C7x runtimes (note `sudo` is required on Debian because `/dev/mem` is `0640 root:kmem`):
 
@@ -119,9 +119,9 @@ sudo GGML_BACKEND_PATH=/usr/lib/c7x-ai/libggml-c7x.so \
 
 ---
 
-## Option B: Yocto Poky 6.18 Setup (`platform/yocto/`)
+## Option B: Yocto Poky 7.3 Setup (`platform/yocto/`)
 
-If you prefer a minimal, self-contained embedded Linux image (~70 MiB compressed `.wic.xz`) with the C7x runtimes and overlay pre-installed at build time, use the `kas` + `meta-ai64` configuration in [`platform/yocto/`](../platform/yocto/README.md).
+If you prefer a minimal, self-contained embedded Linux image (~69 MiB compressed `.wic.xz`) with the C7x runtimes and overlay pre-installed at build time, use the `kas` + `meta-ai64` configuration in [`platform/yocto/`](../platform/yocto/README.md).
 
 ### 1. Build the Image on Your PC
 
@@ -151,7 +151,7 @@ Boot the board and log in as `root` (no password; DHCP on Ethernet via Dropbear 
 
 ```bash
 # Confirm kernel and reserved DDR arenas
-uname -r                                            # 6.18.51-ti-...
+uname -r                                            # 7.3.5-ti-...
 ls /proc/device-tree/reserved-memory/ | grep c7x
 
 # Path 1 + shared DSP firmware (pre-installed)
@@ -197,14 +197,16 @@ GGML_BACKEND_PATH=/usr/lib/c7x-ai/libggml-c7x.so LD_LIBRARY_PATH=/tmp/llama-c7x 
 
 ---
 
-## Under the Hood: Two 6.18 Kernels
+## Under the Hood: Two 7.3 Kernels
 
-Both options run Linux 6.18, but from different trees:
+Both options run Linux 7.3.5, from different trees:
 
-- **BeagleBoard Debian 6.18** runs BeagleBoard.org's `arm64-k3` kernel (`6.18.55-arm64-k3-r59`). Its `ti_k3_dsp_remoteproc` driver does **not** send `RP_MBOX_SHUTDOWN` before stopping the C7x core.
-- **Yocto Poky 6.18** runs TI's `linux-ti-staging` (`6.18.51-ti`) with TI U-Boot `2026.01`. Its `ti_k3_dsp_remoteproc` driver **does** send `RP_MBOX_SHUTDOWN` and waits for the C7x to acknowledge and enter `IDLE`.
+- **BeagleBoard Debian 7.3** runs BeagleBoard.org's `arm64-k3` kernel (`7.3.5-arm64-k3-r13`, `PREEMPT_RT`).
+- **Yocto Poky 7.3** runs TI's `linux-ti-staging` (`7.3.5-ti`, branch `ti-linux-7.3.y`) with TI U-Boot `2027.01`.
 
-`c7x-ai stop` and `c7x-ai load` handle both transparently: they attempt `remoteproc stop` first (which completes via TI's mailbox handshake on Yocto) and, if the kernel rejects the stop before shutdown (as on BeagleBoard Debian 6.18), send `RP_MBOX_SHUTDOWN` (`0xFFFFFF14`) directly over the hardware mailbox and retry `remoteproc stop`. On Debian 6.18 you may see a single benign `k3-dsp-rproc 64800000.dsp: module-reset assert failed (-ENODEV)` line in `dmesg` right before `stopped remote processor 64800000.dsp` — the stop and restart still succeed cleanly with zero patched kernel modules required.
+At Linux 7.3.5, `ti-linux-7.3.y` is close to upstream and does not carry the out-of-tree `RP_MBOX_SHUTDOWN` remoteproc handshake (`notify_shutdown_rproc`) that TI kept in `ti-linux-6.18.y`. As a result, neither 7.3 kernel sends `RP_MBOX_SHUTDOWN` before stopping the C7x DSP.
+
+`c7x-ai stop` and `c7x-ai load` handle both current 7.3 kernels and kernels with TI's shutdown handshake automatically: they check `/proc/kallsyms` for `notify_shutdown_rproc`. When absent (both BeagleBoard 7.3 and TI 7.3.5), `c7x-ai` sends `RP_MBOX_SHUTDOWN` (`0xFFFFFF14`) over the hardware mailbox first so the C7x parks cleanly in `IDLE` before `remoteproc stop`, producing **zero** `-ENODEV` warnings in `dmesg`. If a future TI 7.3 update forward-ports `notify_shutdown_rproc`, `c7x-ai` automatically yields to the kernel handshake instead.
 
 ---
 
@@ -212,10 +214,10 @@ Both options run Linux 6.18, but from different trees:
 
 Both OS paths were freshly flashed and verified end-to-end on the same BeagleBone AI-64:
 
-| Check | BeagleBoard Debian 13.7 (`6.18.55-arm64-k3-r59`) | Yocto Poky 6.0.4 (`6.18.51-ti`, `ai64-demo-image`) |
+| Check | BeagleBoard Debian 13.8 (`7.3.5-arm64-k3-r13`, `PREEMPT_RT`) | Yocto Poky 6.0.5 (`7.3.5-ti`, `ai64-demo-image`) |
 | --- | --- | --- |
 | DDR arenas (`0xac000000`, `0x880000000`) | Active after `install-beagle.sh` + reboot | Active out-of-the-box on first boot |
-| `c7x-ai load` + 3× `stop`/`load` restarts | **PASS** (zero patched kernel modules) | **PASS** (zero kernel warnings) |
-| `c7x-ai bench all` (MMA/DRU/MSMC/DDR) | **PASS BIT-EXACT** (`ping=2.62 µs`, `DRU DDR→L2 10.92 GB/s`) | **PASS BIT-EXACT** (`ping=2.62 µs`, `DRU DDR→L2 10.92 GB/s`) |
-| `test_ort_c7x_ep /usr/share/c7x-ai/models 20` | **PASS** (`mobilenet_qlinear` `12.22 ms`, `mobilenet_e2e_hyb` `13.61 ms`, `whisper_erf_hyb` `5.04 ms`, `QLinearMatMul` `19.6 GOPS`) | **PASS** (`mobilenet_qlinear` `12.23 ms`, `mobilenet_e2e_hyb` `13.62 ms`, `whisper_erf_hyb` `5.07 ms`, `QLinearMatMul` `19.7 GOPS`; plus `test_libc7x` PASS) |
-| `test_ggml_c7x_aarch64` + `llama-bench` (`SmolLM2-135M Q4_0 -fa 1`) | **PASS** · **`185.81 t/s`** prefill / **`55.21 t/s`** decode | **PASS** · **`185.29 t/s`** prefill / **`55.39 t/s`** decode |
+| `c7x-ai load` + 3× `stop`/`load` restarts | **PASS** (zero patched kernel modules, zero `dmesg` warnings) | **PASS** (stock kernel, zero `dmesg` warnings) |
+| `c7x-ai bench all` (MMA/DRU/MSMC/DDR) | **PASS BIT-EXACT** (`ping=2.72 µs`, `DRU DDR→L2 10.49 GB/s`) | **PASS BIT-EXACT** (`ping=2.66 µs`, `DRU DDR→L2 10.89 GB/s`) |
+| `test_ort_c7x_ep /usr/share/c7x-ai/models 20` | **PASS** (`mobilenet_qlinear` `12.22 ms`, `mobilenet_e2e_hyb` `13.62 ms`, `whisper_erf_hyb` `5.10 ms`, `QLinearMatMul` `19.6 GOPS`) | **PASS** (`mobilenet_qlinear` `12.22 ms`, `mobilenet_e2e_hyb` `13.75 ms`, `whisper_erf_hyb` `5.32 ms`, `QLinearMatMul` `19.6 GOPS`; plus `test_libc7x` PASS) |
+| `llama-bench` (`SmolLM2-135M Q4_0 -fa 1`) | **PASS** · **`185.85 t/s`** prefill / **`55.20 t/s`** decode | **PASS** · **`186.00 t/s`** prefill / **`55.40 t/s`** decode |
