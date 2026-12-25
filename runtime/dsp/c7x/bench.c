@@ -44,12 +44,20 @@ static inline void cache_in_all(void)
 static inline void cache_out_all(void)
 {
 	volatile uint32_t sink;
+	uint32_t pass;
 
-	mfence2();
-	ai64_l1d_wbinv_all();
-	mfence2();
-	ai64_l2_wbinv_all();
-	mfence2();
+	/*
+	 * Two passes: under heavy DDR traffic (e.g. live cameras) a kernel's last
+	 * 128-byte line can reach L2 after the first L2WBINV has gone past it. It then
+	 * stays dirty and the next job's cache_in_all() writes it over new host data.
+	 */
+	for (pass = 0u; pass < 2u; pass++) {
+		mfence2();
+		ai64_l1d_wbinv_all();
+		mfence2();
+		ai64_l2_wbinv_all();
+		mfence2();
+	}
 	/* Non-posted DDR read drains C7x->MSMC->LPDDR4 posted write queue before done_seq. */
 	sink = *(volatile uint32_t *)(uintptr_t)C7X_DDR_ARENA_BASE;
 	(void)sink;
