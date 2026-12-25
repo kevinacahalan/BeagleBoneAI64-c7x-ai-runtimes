@@ -340,3 +340,17 @@ Enabled automatic multi-subgraph partitioning between C7x DSP command buffers an
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | **`mobilenet_e2e_hybrid.onnx`** (`FP32` image → `QuantizeLinear` → 4L `QLinearConv`+`GAP`+`Gemm` → `Softmax`) | `1` C7x SG (`9` cmds) + `2` CPU ops | `cos = 1.000000`<br>`max_err = 0.000027` | `12.24 ms` | `1.39 ms` | **`13.83 ms`** | **`72.3 FPS`** |
 | **`whisper_erf_hybrid.onnx`** (`Conv` → `erf-Gelu` → `LN+MatMul` → `erf-Gelu` → `MatMul+Add` → `Softmax`) | `3` C7x SGs (`5` cmds) + `3` CPU ops | **`cos = 1.000000`**<br>**`max_err = 0.000000`** | `1.06 ms` | `3.55 ms` | **`5.25 ms`** | **`190.6 FPS`** |
+
+---
+
+## Milestone 10: Direct NHWC `uint8` Convolution (`C7X_CMD_CONV_NHWC`)
+
+`QLINEAR_CONV2D` copies every kernel window into a buffer first, one byte at a time, which takes far longer than the multiplications. `C7X_CMD_CONV_NHWC` keeps pixels in rows with their channels together, so `SE0` walks the picture itself and feeds the MMA with no copy. Bias, per-channel scale, shortcut add and clamp are fused into the readout. All arithmetic is integer, so a PC running the same formula gives the same bytes.
+
+ResNet-18 up to its third stage (15 convolutions + 1 max pool, `224x224` RGB in, everything in MSMC), on live silicon:
+
+| Measurement | Result |
+| --- | ---: |
+| One `224x224` picture | **`2.64 ms`** |
+| `3x3` layers | `563` to `739 MAC/cycle` with 64-channel to 256-channel outputs, `424` to `638` at `56x56x64` |
+| Bytes different from the PC version | **`0`** in `3,982` runs over 6 pictures |

@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "cmd_exec.h"
+#include "conv_nhwc.h"
 #include "mma_kernels.h"
 #include "vec_kernels.h"
 #if !defined(__C7X_HOSTEM__) && !defined(_HOST_BUILD)
@@ -4033,6 +4034,12 @@ int c7x_cmd_exec_list(const struct c7x_cmd *cmds, uint32_t n_cmds,
 		case C7X_CMD_FLASH_ATTN_EXT:
 			rc = exec_flash_attn_ext(cmd, l2_scratch, l2_bytes);
 			l2_dirty = 1;
+			break;
+		case C7X_CMD_CONV_NHWC:
+			rc = c7x_conv_nhwc((const struct c7x_conv_nhwc_desc *)(uintptr_t)cmd->src3);
+			break;
+		case C7X_CMD_POOL3X3S2_NHWC:
+			rc = c7x_pool3x3s2_nhwc((const struct c7x_conv_nhwc_desc *)(uintptr_t)cmd->src3);
 			break;
 		default:
 			rc = -100;

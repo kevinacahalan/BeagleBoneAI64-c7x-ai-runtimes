@@ -47,7 +47,7 @@ EMU_CXXFLAGS := -O2 -fPIC -std=c++14 $(WARN_FLAGS) $(INC_FLAGS) -I../dsp/c7x \
 
 EMU_C_OBJS   := $(BUILD_EMU)/c7x_rt.o $(BUILD_EMU)/c7x_pack.o
 EMU_CXX_OBJS := $(BUILD_EMU)/c7x_transport_hostemu.o $(BUILD_EMU)/cmd_exec.o \
-                $(BUILD_EMU)/mma_kernels.o $(BUILD_EMU)/vec_kernels.o
+                $(BUILD_EMU)/conv_nhwc.o $(BUILD_EMU)/mma_kernels.o $(BUILD_EMU)/vec_kernels.o
 
 hostemu: $(BUILD_EMU)/libc7x_hostemu.a
 
@@ -65,6 +65,11 @@ $(BUILD_EMU)/c7x_transport_hostemu.o: src/c7x_transport_hostemu.cpp include/c7x_
 	$(CXX_HOST) $(EMU_CXXFLAGS) -c -o $@ $<
 
 $(BUILD_EMU)/cmd_exec.o: ../dsp/c7x/cmd_exec.c ../dsp/c7x/cmd_exec.h ../dsp/include/c7x_cmd_proto.h
+	@if [ -z "$(C7X_CGT)" ]; then echo "C7X_CGT is not set" >&2; exit 1; fi
+	mkdir -p $(BUILD_EMU)
+	$(CXX_HOST) $(EMU_CXXFLAGS) -x c++ -c -o $@ $<
+
+$(BUILD_EMU)/conv_nhwc.o: ../dsp/c7x/conv_nhwc.c ../dsp/c7x/conv_nhwc.h ../dsp/include/c7x_cmd_proto.h
 	@if [ -z "$(C7X_CGT)" ]; then echo "C7X_CGT is not set" >&2; exit 1; fi
 	mkdir -p $(BUILD_EMU)
 	$(CXX_HOST) $(EMU_CXXFLAGS) -x c++ -c -o $@ $<

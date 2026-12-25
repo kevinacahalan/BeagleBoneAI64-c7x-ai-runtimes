@@ -47,6 +47,8 @@ enum c7x_cmd_op {
 	C7X_CMD_QLINEAR_CONV2D  = 20u, /* Asymmetric INT8/UINT8 L2-fused im2col + MMA Conv2D */
 	C7X_CMD_DEQUANTIZE_LIN  = 21u, /* INT8/UINT8 -> FP32 DequantizeLinear (tensor or per-axis) */
 	C7X_CMD_FLASH_ATTN_EXT  = 22u, /* Fused FlashAttention-2 (Q F32 x K/V F16/F32/Q8_0 + mask + sinks) */
+	C7X_CMD_CONV_NHWC       = 23u, /* uint8 NHWC conv read straight from memory, no im2col (src3 = desc) */
+	C7X_CMD_POOL3X3S2_NHWC  = 24u, /* uint8 NHWC 3x3 max pool, step 2 (src3 = conv_nhwc_desc) */
 };
 
 /* Common command flags */
@@ -360,6 +362,46 @@ struct c7x_qlinear_conv2d_desc {
 	uint64_t b_scales_addr; /* const float[per_channel_b ? (n_pad or OC) : 1] */
 };
 
+/*
+ * C7X_CMD_CONV_NHWC: pixels stay in rows with their channels together and a border already in
+ * memory, so the streaming engine feeds the MMA directly. Integer only, per output channel c:
+ *   t   = sat16((sum(src * weight) + half) >> shift)
+ *   r   = t * mult[c] + bias[c] + add * add_mult
+ *   dst = clamp((r + half) >> q) to uint8 (int8 with C7X_NHWC_DST_SIGNED)
+ *   keep = clamp((r + half) >> (q + 1)) to int8, when keep != 0
+ * dst, add and keep must be 64-byte aligned. For POOL3X3S2 only the fields marked * are used.
+ */
+#define C7X_NHWC_DST_SIGNED (1u << 0)
+#define C7X_NHWC_ADD_SIGNED (1u << 1)
+
+struct c7x_conv_nhwc_desc {
+	uint64_t src;           /* * first input byte under the kernel for output pixel (0, 0) */
+	uint64_t dst;           /* * */
+	uint64_t add;           /* 0 if none */
+	uint64_t keep;          /* 0 if none */
+	uint64_t weights;       /* int8[out_tiles][in_tiles][64 outputs][64 inputs], plus one spare tile */
+	uint64_t mult;          /* int16[out_tiles * 64] */
+	uint64_t bias;          /* int32[out_tiles * 64] */
+	uint32_t out_h;         /* * */
+	uint32_t out_w;         /* * */
+	uint32_t step;          /* kernel step in pixels */
+	uint32_t src_px;        /* * bytes per input pixel */
+	uint32_t src_row;       /* * bytes per input row */
+	uint32_t dst_px;        /* * bytes per output pixel, also for add and keep */
+	uint32_t dst_row;       /* * */
+	uint32_t add_row;
+	uint32_t keep_row;
+	uint32_t tiles_c;       /* 64-byte pieces per kernel spot */
+	uint32_t tiles_x;       /* kernel spots per row (1 when one piece covers the whole row) */
+	uint32_t tiles_y;       /* kernel rows */
+	uint32_t out_tiles;     /* * */
+	uint32_t shift;
+	uint32_t q;
+	int32_t  add_mult;
+	uint32_t flags;
+	uint32_t reserved;
+};
+
 struct c7x_dequant_desc {
 	uint32_t outer;         /* product of dims before quant axis (1 for per-tensor) */
 	uint32_t axis_dim;      /* size of quant axis (1 for per-tensor) */
@@ -408,6 +450,7 @@ typedef char c7x_conv2d_desc_size_assert_[sizeof(struct c7x_conv2d_f32_desc) == 
 typedef char c7x_qmm_desc_size_assert_[sizeof(struct c7x_qlinear_matmul_desc) == 64u ? 1 : -1];
 typedef char c7x_qconv_desc_size_assert_[sizeof(struct c7x_qlinear_conv2d_desc) == 112u ? 1 : -1];
 typedef char c7x_dequant_desc_size_assert_[sizeof(struct c7x_dequant_desc) == 24u ? 1 : -1];
+typedef char c7x_conv_nhwc_desc_size_assert_[sizeof(struct c7x_conv_nhwc_desc) == 128u ? 1 : -1];
 typedef char c7x_fa_desc_size_assert_[sizeof(struct c7x_flash_attn_desc) == 280u ? 1 : -1];
 
 #ifdef __cplusplus
